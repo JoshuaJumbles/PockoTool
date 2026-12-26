@@ -12,7 +12,20 @@ A pipeline tool for producing **Pockos**: small, pocketable printed booklets (pe
 
 ## Status
 
-Early design. See `prototype/` for a clickable mock of the screen flow.
+The SwiftUI app (`PockoTool.xcodeproj`, iPad, iPhone and Mac from one target) covers the Flipper format end to end: library, overview, sheet editor, print preview and PDF export. The Booklet format exists only in the prototype so far.
+
+- `PockoTool/Model.swift` – the Pocko, its sheets and spine
+- `PockoTool/FlipperRenderer.swift` – one set of drawing code for on-screen previews and the print PDF
+- `PockoTool/LibraryStore.swift` – each Pocko is a package folder (`pocko.json` plus copies of its art) in the app's Documents
+- `PockoTool/Views/` – the screens
+
+Open the project in Xcode and run, or:
+
+```bash
+xcodebuild -project PockoTool.xcodeproj -scheme PockoTool -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)' build
+```
+
+`prototype/` holds the clickable mock of the screen flow that the app follows.
 
 ## Prototype
 
