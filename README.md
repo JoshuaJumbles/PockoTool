@@ -11,3 +11,13 @@ A pipeline tool for producing **Pockos**: small, pocketable printed booklets (pe
 ## Status
 
 Early design. See `prototype/` for a clickable mock of the screen flow.
+
+## Prototype
+
+A static, clickable mock of the iPad screen flow (library → new Pocko → booklet → sheet editor → print preview → export). State is in memory only.
+
+```bash
+python3 -m http.server 4173 --directory prototype
+```
+
+Then open http://localhost:4173.
