@@ -125,13 +125,37 @@ struct FlipperRenderer {
 
     // MARK: Spine
 
-    func drawSpine(in ctx: CGContext, size: CGSize = CGSize(width: card.width, height: spineHeight), text: Bool = true) {
+    /// `column` is the leaf's column on the sheet (0–3); it picks the slice of an across-sheet image.
+    func drawSpine(in ctx: CGContext, size: CGSize = CGSize(width: card.width, height: spineHeight), text: Bool = true, column: Int = 0) {
         let rect = CGRect(origin: .zero, size: size)
-        let color = Draw.color(hex: pocko.spine.colorHex)
         ctx.saveGState()
         ctx.clip(to: rect)
         ctx.setFillColor(Draw.white)
         ctx.fill(rect)
+        if let file = pocko.spine.imageFile, let image = art(file) {
+            drawSpineImage(image, in: ctx, size: size, column: column)
+        } else {
+            drawSpinePattern(in: ctx, size: size)
+        }
+        if text {
+            Draw.text(pocko.spine.text.uppercased(), in: ctx, at: CGPoint(x: size.width / 2, y: size.height - 12), font: Draw.plain, size: 17,
+                      align: .center, tracking: 9, halo: Draw.white, haloWidth: 5)
+        }
+        ctx.restoreGState()
+    }
+
+    /// Scales the image to cover its band (one leaf, or all four), centred, and lets the clip crop the rest.
+    private func drawSpineImage(_ image: CGImage, in ctx: CGContext, size: CGSize, column: Int) {
+        let across = pocko.spine.imageLayout == .acrossSheet
+        let band = CGSize(width: size.width * (across ? 4 : 1), height: size.height)
+        let w = CGFloat(image.width), h = CGFloat(image.height)
+        let k = max(band.width / w, band.height / h)
+        let x = (band.width - w * k) / 2 - (across ? CGFloat(column) * size.width : 0)
+        Draw.image(image, in: ctx, rect: CGRect(x: x, y: (band.height - h * k) / 2, width: w * k, height: h * k))
+    }
+
+    private func drawSpinePattern(in ctx: CGContext, size: CGSize) {
+        let color = Draw.color(hex: pocko.spine.colorHex)
         ctx.setFillColor(color)
         ctx.setStrokeColor(color)
         ctx.setLineWidth(2)
@@ -180,11 +204,6 @@ struct FlipperRenderer {
                 }
             }
         }
-        if text {
-            Draw.text(pocko.spine.text.uppercased(), in: ctx, at: CGPoint(x: size.width / 2, y: size.height - 12), font: Draw.plain, size: 17,
-                      align: .center, tracking: 9, halo: Draw.white, haloWidth: 5)
-        }
-        ctx.restoreGState()
     }
 
     /// Index -1 is the title page.
@@ -227,7 +246,7 @@ struct FlipperRenderer {
 
             ctx.saveGState()
             ctx.translateBy(x: x, y: y0 + ch)
-            drawSpine(in: ctx)
+            drawSpine(in: ctx, column: col)
             ctx.restoreGState()
 
             ctx.saveGState()
