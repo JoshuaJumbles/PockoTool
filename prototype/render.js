@@ -46,7 +46,10 @@ function doodleArt(seed) {
   for (let x = 40; x <= 250; x += 30) d += ` Q${x - 15} ${150 + r() * 120} ${x} ${180 + r() * 60}`;
   return `<path d="${d}" fill="none" stroke="${INK}" stroke-width="2.4"/>` + s;
 }
-function artMarkup(art) { return art.kind === 'maze' ? mazeArt(art.seed) : doodleArt(art.seed); }
+function artMarkup(art, color) {
+  const m = art.kind === 'maze' ? mazeArt(art.seed) : doodleArt(art.seed);
+  return color ? m.replaceAll(INK, color) : m;
+}
 
 // ---- spine ----
 const SPINE_PATTERNS = ['waves', 'zig', 'dots', 'stripes', 'checks', 'scales'];
@@ -121,7 +124,7 @@ const leafSVG = (p, i) => wrap(`${spineInner(p, CARD_W, 40, false)}<g transform=
 // Side A: bottom = title, 1, 2, 3; top (rotated) = back cover, backs of 6, 5, 4.
 // Side B: bottom = 7, 6, 5, 4;    top (rotated) = title back, backs of 1, 2, 3.
 // Flip on the long edge so each front lands on its own back.
-function sheetSVG(pocko, side, guides) {
+function flipperSheet(pocko, side, guides) {
   const X = 50, Y = 37.5, W = 4 * CARD_W, H = 2 * CARD_H + SPINE_H;
   const s = pocko.sheets, back = i => backInner(s[i].name, s[i].back);
   const bottom = side === 'A' ? [titleInner(pocko), ...[0, 1, 2].map(i => frontInner(pocko, i))] : [6, 5, 4, 3].map(i => frontInner(pocko, i));
@@ -142,3 +145,65 @@ function sheetSVG(pocko, side, guides) {
   }
   return wrap(out, 1100, 850);
 }
+
+// ---- side-fold booklet ----
+// 24 pages, each a quarter-width, third-height panel of a portrait Letter sheet
+// (2.125 x 3.667 in). Page 1 is the cover, 24 the back cover, and the 11 spreads
+// between them are a text page (even, left) facing an art page (odd, right).
+const BW = 212.5, BH = 1100 / 3;
+const BOOK_SIDES = {
+  A: [[2, 23, 4, 21], [6, 19, 8, 17], [10, 15, 12, 13]],
+  B: [[22, 3, 24, 1], [18, 7, 20, 5], [14, 11, 16, 9]],
+};
+function bookTextInner(p, i) {
+  const lines = p.sheets[i].text.split('\n').map((l, n) => `<text x="13" y="${34 + n * 26}" ${PLAIN} font-size="21" fill="${INK}">${esc(l)}</text>`).join('');
+  return `<rect width="${BW}" height="${BH}" fill="#fff"/>${lines}<text x="13" y="${BH - 16}" ${PLAIN} font-size="12" fill="${INK}">${2 * i + 2}</text>`;
+}
+function bookFrame(p) {
+  if (p.theme !== 'brush') return `<rect width="${BW}" height="${BH}" fill="#fff"/>`;
+  const id = 'bf' + (++uid);
+  let rules = '';
+  for (let y = 60; y < BH - 20; y += 48) rules += `<path d="M14 ${y}H${BW - 14}" stroke="#e4e2dd" stroke-width="2"/>`;
+  return `<defs><filter id="${id}" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="3.5"/></filter></defs>
+    <rect width="${BW}" height="${BH}" fill="#34312f"/><rect x="11" y="11" width="${BW - 22}" height="${BH - 22}" rx="6" fill="#fdfdfb" filter="url(#${id})"/>${rules}`;
+}
+function bookArtInner(p, i) {
+  const s = p.sheets[i];
+  const k = (s.fit === 'fill' ? 1.16 : 1) * s.zoom * .8;
+  const art = s.art
+    ? `<g transform="translate(${BW / 2} ${BH / 2}) scale(${k}) translate(-125 -170)">${artMarkup(s.art, '#8e4585').replaceAll(PAPER, 'none')}</g>`
+    : `<rect x="26" y="60" width="${BW - 52}" height="${BH - 120}" rx="8" fill="none" stroke="#b9b9c6" stroke-width="2" stroke-dasharray="7 6"/>
+       <text x="${BW / 2}" y="${BH / 2 + 5}" text-anchor="middle" ${PLAIN} font-size="13" fill="#9a9aa6">+ Add art</text>`;
+  return `${bookFrame(p)}<svg width="${BW}" height="${BH}" overflow="hidden">${art}</svg>
+    <text x="${BW - 14}" y="${BH - 16}" text-anchor="end" ${PLAIN} font-size="12" fill="${INK}" stroke="#fff" stroke-width="3" paint-order="stroke">${2 * i + 3}</text>`;
+}
+function bookCoverInner(p) {
+  const title = p.title.toUpperCase().split(' ').map((w, n) => `<text x="${BW / 2}" y="${52 + n * 36}" text-anchor="middle" ${HEAVY} font-size="33" fill="${INK}">${esc(w)}</text>`).join('');
+  const sub = p.subtitle.split('\n').map((l, n) => `<text x="${BW / 2}" y="${BH - 50 + n * 19}" text-anchor="middle" ${PLAIN} font-size="15" fill="${INK}">${esc(l)}</text>`).join('');
+  return `<rect width="${BW}" height="${BH}" fill="#fff"/>${title}${sub}`;
+}
+function bookBackInner(p) {
+  const t = p.backText.split('\n').map((l, n) => `<text x="${BW - 20}" y="${BH - 40 + n * 17}" text-anchor="end" font-family="Menlo, monospace" font-size="12" letter-spacing="1.5" fill="${INK}">${esc(l)}</text>`).join('');
+  return `${bookFrame(p)}${t}`;
+}
+function bookPageInner(p, n) {
+  if (n === 1) return bookCoverInner(p);
+  if (n === 24) return bookBackInner(p);
+  return n % 2 ? bookArtInner(p, (n - 3) / 2) : bookTextInner(p, (n - 2) / 2);
+}
+// A spread as it reads in the hand; i < 0 is the cover opened flat (back | front).
+function spreadSVG(p, i) {
+  const [l, r] = i < 0 ? [24, 1] : [2 * i + 2, 2 * i + 3];
+  return wrap(`${bookPageInner(p, l)}<g transform="translate(${BW} 0)">${bookPageInner(p, r)}</g><path d="M${BW} 0V${BH}" stroke="#c9c9d2" stroke-width="1.2"/>`, 2 * BW, BH);
+}
+const bookCoverSVG = p => wrap(bookCoverInner(p), BW, BH);
+function bookletSheet(p, side, guides) {
+  let out = `<rect width="850" height="1100" fill="#fff"/>`;
+  BOOK_SIDES[side].forEach((row, r) => row.forEach((n, c) => { out += `<g transform="translate(${c * BW} ${r * BH})">${bookPageInner(p, n)}</g>`; }));
+  if (guides) {
+    out += `<path d="M0 ${BH}H850 M0 ${2 * BH}H850 M425 0V1100" stroke="#e11d74" stroke-width="2.5" stroke-dasharray="10 8" fill="none"/>`;
+    out += `<path d="M${BW} 0V1100 M${3 * BW} 0V1100" stroke="#0891b2" stroke-width="2.5" stroke-dasharray="10 8" fill="none"/>`;
+  }
+  return wrap(out, 850, 1100);
+}
+const sheetSVG = (p, side, guides) => (p.format === 'booklet' ? bookletSheet : flipperSheet)(p, side, guides);
