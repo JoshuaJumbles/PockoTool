@@ -20,11 +20,37 @@ enum BackStyle: String, Codable, CaseIterable {
     var label: String { ["dots": "Dot grid", "lines": "Lined", "blank": "Blank"][rawValue]! }
 }
 
+/// How a spine image is placed along the band.
+enum SpineImageLayout: String, Codable, CaseIterable {
+    /// The whole image repeats on every leaf's spine.
+    case perLeaf
+    /// One image runs across all four columns of the sheet, a quarter on each leaf.
+    case acrossSheet
+    var label: String { self == .perLeaf ? "Each leaf" : "Across sheet" }
+}
+
 struct Spine: Codable, Equatable {
     var pattern: SpinePattern = .waves
     var colorHex = "2B2F7A"
     var text: String
+    /// File name inside the Pocko's package folder. When set, it replaces the pattern.
+    var imageFile: String?
+    var imageLayout: SpineImageLayout = .perLeaf
     static let palette = ["2B2F7A", "A3341F", "1F6F4A", "8A5A00", "6B2A7A", "1D1D1F"]
+
+    enum CodingKeys: String, CodingKey { case pattern, colorHex, text, imageFile, imageLayout }
+}
+
+extension Spine {
+    /// Tolerates Pockos saved before spine images existed.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        pattern = try c.decodeIfPresent(SpinePattern.self, forKey: .pattern) ?? .waves
+        colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? "2B2F7A"
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        imageFile = try c.decodeIfPresent(String.self, forKey: .imageFile)
+        imageLayout = try c.decodeIfPresent(SpineImageLayout.self, forKey: .imageLayout) ?? .perLeaf
+    }
 }
 
 /// One content leaf of a Flipper: a front (art under the theme overlay) and its back sheet.

@@ -7,7 +7,10 @@ struct OverviewView: View {
     @State var pocko: Pocko
     @State private var editing: Int?
     @State private var showingPreview = false
-    @State private var fillingFromFiles = false
+    // One importer serves both jobs: SwiftUI only honours one fileImporter per screen.
+    private enum ImportPurpose { case fillSheets, spine }
+    @State private var importPurpose = ImportPurpose.fillSheets
+    @State private var importing = false
 
     var body: some View {
         EditorLayout {
@@ -32,16 +35,21 @@ struct OverviewView: View {
         .navigationTitle(pocko.title)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                Button("Fill from Files…") { fillingFromFiles = true }
+                Button("Fill from Files…") { importPurpose = .fillSheets; importing = true }
                     .disabled(pocko.filledCount == pocko.sheets.count)
                 Button { showingPreview = true } label: { Label("Print Preview", systemImage: "printer") }
             }
         }
         .navigationDestination(item: $editing) { SheetEditorView(pocko: $pocko, index: $0) }
         .navigationDestination(isPresented: $showingPreview) { PrintPreviewView(pocko: pocko) }
-        .fileImporter(isPresented: $fillingFromFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.image], allowsMultipleSelection: importPurpose == .fillSheets) { result in
             guard case .success(let urls) = result else { return }
-            fillEmptySheets(with: urls.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending })
+            switch importPurpose {
+            case .fillSheets:
+                fillEmptySheets(with: urls.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending })
+            case .spine:
+                if let url = urls.first, let name = store.importArt(from: url, into: pocko.id) { pocko.spine.imageFile = name }
+            }
         }
         .onChange(of: pocko) { store.save(pocko) }
     }
@@ -65,21 +73,33 @@ struct OverviewView: View {
                 TextField("Subtitle", text: $pocko.subtitle, axis: .vertical).lineLimit(2...3)
             }
             Section("Spine") {
-                Picker("Pattern", selection: $pocko.spine.pattern) {
-                    ForEach(SpinePattern.allCases) { Text($0.rawValue.capitalized).tag($0) }
-                }
-                HStack(spacing: 10) {
-                    ForEach(Spine.palette, id: \.self) { hex in
-                        Button { pocko.spine.colorHex = hex } label: {
-                            Circle().fill(Color(hex: hex)).frame(width: 26, height: 26)
-                                .overlay(Circle().stroke(Color.accentColor, lineWidth: pocko.spine.colorHex == hex ? 3 : 0).padding(-4))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Spine colour \(hex)")
+                if let file = pocko.spine.imageFile {
+                    Label(file, systemImage: "photo").lineLimit(1).truncationMode(.middle)
+                    Picker("Image runs", selection: $pocko.spine.imageLayout) {
+                        ForEach(SpineImageLayout.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
+                    .pickerStyle(.segmented)
+                } else {
+                    Picker("Pattern", selection: $pocko.spine.pattern) {
+                        ForEach(SpinePattern.allCases) { Text($0.rawValue.capitalized).tag($0) }
+                    }
+                    HStack(spacing: 10) {
+                        ForEach(Spine.palette, id: \.self) { hex in
+                            Button { pocko.spine.colorHex = hex } label: {
+                                Circle().fill(Color(hex: hex)).frame(width: 26, height: 26)
+                                    .overlay(Circle().stroke(Color.accentColor, lineWidth: pocko.spine.colorHex == hex ? 3 : 0).padding(-4))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Spine colour \(hex)")
+                        }
+                    }
+                    .padding(.vertical, 4)
                 }
-                .padding(.vertical, 4)
-                TextField("Spine text", text: $pocko.spine.text)
+                Button(pocko.spine.imageFile == nil ? "Choose Spine Image…" : "Replace Spine Image…") { importPurpose = .spine; importing = true }
+                if pocko.spine.imageFile != nil {
+                    Button("Use a Pattern Instead", role: .destructive) { pocko.spine.imageFile = nil }
+                }
+                TextField("Spine text (optional)", text: $pocko.spine.text)
             }
             Section("Sheets") {
                 LabeledContent("Name pattern") {
