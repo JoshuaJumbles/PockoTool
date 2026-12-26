@@ -74,6 +74,10 @@ struct Pocko: Codable, Equatable, Identifiable {
     var spine: Spine
     var namePrefix: String
     var version: String
+    /// Template graphic drawn over the art on every front. Replaces the theme's built-in overlay.
+    var overlayFile: String?
+    /// Graphic for every back sheet. Replaces the per-sheet dot grid / lined / blank choice.
+    var backFile: String?
     var sheets: [Sheet]
     var modified = Date()
 

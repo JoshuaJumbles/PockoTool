@@ -60,10 +60,11 @@ struct SheetEditorView: View {
                         ForEach(BackStyle.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
                     .pickerStyle(.segmented)
+                    .disabled(pocko.backFile != nil)
                 } header: {
                     Text("Back sheet")
                 } footer: {
-                    Text("The name also labels the back sheet.")
+                    Text(pocko.backFile == nil ? "The name also labels the back sheet." : "This Pocko uses its own back graphic on every back sheet. The name still labels it.")
                 }
             }
             .formStyle(.grouped)
@@ -76,6 +77,8 @@ struct SheetEditorView: View {
                 Button { index += 1 } label: { Label("Next sheet", systemImage: "chevron.right") }.disabled(index == pocko.sheets.count - 1)
             }
         }
+        // Save from here too: the overview behind this screen doesn't see changes until it is shown again.
+        .onChange(of: pocko) { store.save(pocko) }
         .fileImporter(isPresented: $pickingArt, allowedContentTypes: [.image]) { result in
             if case .success(let url) = result, let name = store.importArt(from: url, into: pocko.id) {
                 sheet.wrappedValue.artFile = name
