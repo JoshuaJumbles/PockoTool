@@ -4,9 +4,11 @@ A pipeline tool for producing **Pockos**: small, pocketable printed booklets (pe
 
 ## Concepts
 
-- **Format** – the geometry of a booklet: paper size, zones, rotation, which leaf lands where, cut and fold lines. The first format is the *Flipper*: 8 leaves bound along a top spine, each content zone a 2.5 × 3.5 in card.
+- **Format** – the geometry of a booklet: paper size, zones, rotation, which leaf lands where, cut and fold lines. Two so far:
+  - *Flipper*: 8 leaves bound along a top spine, each content zone a 2.5 × 3.5 in card, with a back sheet behind every front. Landscape Letter.
+  - *Booklet*: a 24-page side-fold booklet, 2.125 × 3.67 in pages, made of 11 spreads (a text page facing an art page) plus cover and back cover. Portrait Letter.
 - **Theme** – the reusable look for a format: front-sheet overlay, default back sheet, fonts, label style, title-page fields.
-- **Pocko** – the content: title, subtitle, spine graphic and text, and 7 sheets, each with a name and art.
+- **Pocko** – the content: title, subtitle, spine graphic and text, and the format's units (7 sheets or 11 spreads), each with its text and art.
 
 ## Status
 

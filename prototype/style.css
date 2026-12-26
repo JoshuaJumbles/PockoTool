@@ -103,3 +103,9 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .list button small { color: var(--dim); display: block; }
 .list .ico { width: 30px; height: 30px; border-radius: 7px; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; flex: none; font-weight: 700; }
 .toast { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); background: #1c1c1e; color: #fff; padding: 9px 16px; border-radius: 20px; font-size: 13px; z-index: 20; }
+
+/* side-fold booklet */
+.spread-grid { display: grid; grid-template-columns: repeat(4, 186px); gap: 18px 22px; justify-content: center; }
+.sheet-stage .spread { width: 580px; }
+.paper.portrait { width: 500px; }
+.lib-grid { align-items: start; }
