@@ -48,10 +48,24 @@ struct FlipperRenderer {
         }
         ctx.restoreGState()
 
+        if let file = pocko.overlayFile, let overlay = art(file) {
+            drawCovering(overlay, in: ctx)
+        } else if pocko.theme == .flippin {
+            drawScoreTrack(in: ctx)
+        }
         let right = sheet.labelSide == .right
         Draw.text(sheet.name.uppercased(), in: ctx, at: CGPoint(x: right ? 240 : 10, y: 23), font: Draw.heavy, size: 15,
                   align: right ? .right : .left, halo: Draw.paper)
-        if pocko.theme == .flippin { drawScoreTrack(in: ctx) }
+    }
+
+    /// Scales an image to cover the whole card, centred and cropped to it.
+    private func drawCovering(_ image: CGImage, in ctx: CGContext) {
+        let w = CGFloat(image.width), h = CGFloat(image.height)
+        let k = max(Self.card.width / w, Self.card.height / h)
+        ctx.saveGState()
+        ctx.clip(to: cardRect)
+        Draw.image(image, in: ctx, rect: CGRect(x: (Self.card.width - w * k) / 2, y: (Self.card.height - h * k) / 2, width: w * k, height: h * k))
+        ctx.restoreGState()
     }
 
     /// The Flippin theme's overlay: a HUMANS / DEMONS score track along the bottom of every front.
@@ -77,6 +91,11 @@ struct FlipperRenderer {
     func drawBack(label: String, style: BackStyle, doubleBorder: Bool = false, in ctx: CGContext) {
         ctx.setFillColor(Draw.white)
         ctx.fill(cardRect)
+        if let file = pocko.backFile, let image = art(file) {
+            drawCovering(image, in: ctx)
+            drawBackLabel(label, in: ctx, halo: true)
+            return
+        }
         switch style {
         case .dots:
             ctx.setFillColor(CGColor(red: 0.55, green: 0.55, blue: 0.6, alpha: 1))
@@ -95,8 +114,12 @@ struct FlipperRenderer {
             break
         }
         if doubleBorder { drawInnerBorder(in: ctx) }
+        drawBackLabel(label, in: ctx, halo: false)
+    }
+
+    private func drawBackLabel(_ label: String, in ctx: CGContext, halo: Bool) {
         Draw.text(label.uppercased(), in: ctx, at: CGPoint(x: 125, y: 335), font: Draw.plain, size: 13, align: .center,
-                  color: CGColor(red: 0.33, green: 0.33, blue: 0.37, alpha: 1), tracking: 1)
+                  color: CGColor(red: 0.33, green: 0.33, blue: 0.37, alpha: 1), tracking: 1, halo: halo ? Draw.white : nil)
     }
 
     func drawBack(_ index: Int, in ctx: CGContext) {
@@ -208,7 +231,9 @@ struct FlipperRenderer {
 
     /// Index -1 is the title page.
     func drawLeaf(_ index: Int, in ctx: CGContext) {
-        drawSpine(in: ctx, size: CGSize(width: 250, height: 40), text: false)
+        // The column this leaf's front occupies on the sheet, so an across-sheet spine shows the right slice.
+        let column = index < 0 ? 0 : index < 3 ? index + 1 : 6 - index
+        drawSpine(in: ctx, size: CGSize(width: 250, height: 40), text: false, column: column)
         ctx.saveGState()
         ctx.translateBy(x: 0, y: 40)
         if index < 0 { drawTitle(in: ctx) } else { drawFront(index, in: ctx) }

@@ -8,7 +8,7 @@ struct OverviewView: View {
     @State private var editing: Int?
     @State private var showingPreview = false
     // One importer serves both jobs: SwiftUI only honours one fileImporter per screen.
-    private enum ImportPurpose { case fillSheets, spine }
+    private enum ImportPurpose { case fillSheets, spine, overlay, back }
     @State private var importPurpose = ImportPurpose.fillSheets
     @State private var importing = false
 
@@ -47,8 +47,13 @@ struct OverviewView: View {
             switch importPurpose {
             case .fillSheets:
                 fillEmptySheets(with: urls.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending })
-            case .spine:
-                if let url = urls.first, let name = store.importArt(from: url, into: pocko.id) { pocko.spine.imageFile = name }
+            case .spine, .overlay, .back:
+                guard let url = urls.first, let name = store.importArt(from: url, into: pocko.id) else { return }
+                switch importPurpose {
+                case .spine: pocko.spine.imageFile = name
+                case .overlay: pocko.overlayFile = name
+                default: pocko.backFile = name
+                }
             }
         }
         .onChange(of: pocko) { store.save(pocko) }
@@ -113,8 +118,33 @@ struct OverviewView: View {
                     TextField("v01-01-2027", text: $pocko.version).multilineTextAlignment(.trailing)
                 }
             }
+            Section {
+                graphicRows("Front Template", file: pocko.overlayFile, purpose: .overlay) { pocko.overlayFile = nil }
+            } header: {
+                Text("Front template")
+            } footer: {
+                Text("Drawn over the art on every front, in place of the theme's own overlay. Use a transparent PNG at 2.5 × 3.5 in.")
+            }
+            Section {
+                graphicRows("Back Graphic", file: pocko.backFile, purpose: .back) { pocko.backFile = nil }
+            } header: {
+                Text("Back sheets")
+            } footer: {
+                Text("Used on every back sheet, in place of the dot grid.")
+            }
         }
         .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private func graphicRows(_ title: String, file: String?, purpose: ImportPurpose, clear: @escaping () -> Void) -> some View {
+        if let file {
+            Label(file, systemImage: "photo").lineLimit(1).truncationMode(.middle)
+        }
+        Button(file == nil ? "Choose \(title)…" : "Replace \(title)…") { importPurpose = purpose; importing = true }
+        if file != nil {
+            Button("Remove \(title)", role: .destructive, action: clear)
+        }
     }
 
     private func move(_ index: Int, by offset: Int) {
