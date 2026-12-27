@@ -61,6 +61,36 @@ enum Draw {
         ctx.restoreGState()
     }
 
+    /// Places an image in `rect`, clipped to it: scaled to fit inside, or to cover it when `fill` is set.
+    static func image(_ image: CGImage, in ctx: CGContext, placedIn rect: CGRect, fill: Bool, zoom: CGFloat = 1) {
+        let w = CGFloat(image.width), h = CGFloat(image.height)
+        let sx = rect.width / w, sy = rect.height / h
+        let k = (fill ? max(sx, sy) : min(sx, sy)) * zoom
+        ctx.saveGState()
+        ctx.clip(to: rect)
+        Draw.image(image, in: ctx, rect: CGRect(x: rect.midX - w * k / 2, y: rect.midY - h * k / 2, width: w * k, height: h * k))
+        ctx.restoreGState()
+    }
+
+    /// A PDF with one page per closure. `size` is in drawing units (1/100 inch); each closure draws y-down.
+    static func pdf(size: CGSize, pages: [(CGContext) -> Void]) -> Data {
+        let data = NSMutableData()
+        var box = CGRect(x: 0, y: 0, width: size.width * 0.72, height: size.height * 0.72)
+        guard let consumer = CGDataConsumer(data: data as CFMutableData),
+              let ctx = CGContext(consumer: consumer, mediaBox: &box, nil) else { return Data() }
+        for page in pages {
+            ctx.beginPDFPage(nil)
+            ctx.saveGState()
+            ctx.translateBy(x: 0, y: box.height)
+            ctx.scaleBy(x: 0.72, y: -0.72)
+            page(ctx)
+            ctx.restoreGState()
+            ctx.endPDFPage()
+        }
+        ctx.closePDF()
+        return data as Data
+    }
+
     static func line(in ctx: CGContext, from a: CGPoint, to b: CGPoint) {
         ctx.move(to: a)
         ctx.addLine(to: b)

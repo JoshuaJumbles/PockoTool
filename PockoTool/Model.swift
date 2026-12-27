@@ -1,11 +1,32 @@
 import Foundation
 
-enum FormatID: String, Codable { case flipper, booklet }
+enum FormatID: String, Codable, CaseIterable, Identifiable {
+    /// 8 leaves bound along a top spine; 7 sheets, each a front with a back sheet behind it.
+    case flipper
+    /// 24-page side-fold booklet; 11 spreads, each a text page facing an art page.
+    case booklet
+
+    var id: Self { self }
+    var label: String { self == .flipper ? "Flipper" : "Booklet" }
+    var blurb: String {
+        self == .flipper ? "8 leaves, top spine, 2.5 × 3.5 in cards, landscape Letter"
+                         : "24 pages, side fold, 2.125 × 3.67 in pages, portrait Letter"
+    }
+    /// The thing you fill in: a sheet or a spread.
+    var unit: String { self == .flipper ? "sheet" : "spread" }
+    var unitCount: Int { self == .flipper ? 7 : 11 }
+    var themes: [ThemeID] { self == .flipper ? [.flippin, .plain] : [.brush, .plain] }
+}
 
 enum ThemeID: String, Codable, CaseIterable, Identifiable {
-    case flippin, plain
+    case flippin, plain, brush
     var id: Self { self }
-    var label: String { self == .flippin ? "Flippin" : "Plain" }
+    var label: String { ["flippin": "Flippin", "plain": "Plain", "brush": "Brush frame"][rawValue]! }
+}
+
+enum PrintSide: String, CaseIterable, Identifiable {
+    case a = "Side A", b = "Side B"
+    var id: Self { self }
 }
 
 enum SpinePattern: String, Codable, CaseIterable, Identifiable {
@@ -53,7 +74,8 @@ extension Spine {
     }
 }
 
-/// One content leaf of a Flipper: a front (art under the theme overlay) and its back sheet.
+/// One unit of content. In a Flipper it is a leaf: a front (art under the overlay) and its back sheet.
+/// In a Booklet it is a spread: a text page facing an art page.
 struct Sheet: Codable, Equatable, Identifiable {
     var id = UUID()
     var name: String
@@ -63,6 +85,8 @@ struct Sheet: Codable, Equatable, Identifiable {
     var zoom: Double = 1
     var labelSide: LabelSide = .left
     var back: BackStyle = .dots
+    /// Booklet only: the text page of the spread.
+    var text: String?
 }
 
 struct Pocko: Codable, Equatable, Identifiable {
@@ -78,22 +102,32 @@ struct Pocko: Codable, Equatable, Identifiable {
     var overlayFile: String?
     /// Graphic for every back sheet. Replaces the per-sheet dot grid / lined / blank choice.
     var backFile: String?
+    /// Booklet: image on the front cover, between title and subtitle.
+    var coverFile: String?
+    /// Booklet: graphic drawn behind the art on every art page. Replaces the theme's built-in frame.
+    var artBackgroundFile: String?
+    /// Booklet: credit line on the back cover.
+    var backText: String?
     var sheets: [Sheet]
     var modified = Date()
 
     static let numberWords = ["One", "Two", "Three", "Four", "Five", "Six", "Seven"]
 
-    static func new(title: String, subtitle: String, theme: ThemeID, prefix: String = "Page", spine: Spine? = nil) -> Pocko {
+    static func new(format: FormatID = .flipper, title: String, subtitle: String, theme: ThemeID, prefix: String = "Page", spine: Spine? = nil) -> Pocko {
         let stamp = Date().formatted(.dateTime.month(.twoDigits).day(.twoDigits).year()).replacingOccurrences(of: "/", with: "-")
         return Pocko(
-            theme: theme, title: title, subtitle: subtitle,
+            format: format, theme: theme, title: title, subtitle: subtitle,
             spine: spine ?? Spine(text: title.split(separator: " ").last.map(String.init) ?? title),
             namePrefix: prefix, version: "v" + stamp,
-            sheets: numberWords.map { Sheet(name: "\(prefix) \($0)") })
+            backText: format == .booklet ? "" : nil,
+            sheets: format == .booklet
+                ? (1...11).map { Sheet(name: "Spread \($0)", text: "") }
+                : numberWords.map { Sheet(name: "\(prefix) \($0)") })
     }
 
     /// Rename every sheet from the prefix: "Night" gives "Night One" … "Night Seven".
     mutating func applyNamePrefix() {
+        guard format == .flipper else { return }
         for i in sheets.indices {
             sheets[i].name = "\(namePrefix) \(Self.numberWords[i])".trimmingCharacters(in: .whitespaces)
         }

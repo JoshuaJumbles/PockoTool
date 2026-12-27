@@ -1,25 +1,32 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The booklet at a glance: its 8 leaves in reading order, with the Pocko-wide settings alongside.
+/// The Pocko at a glance: its leaves or spreads in reading order, with the Pocko-wide settings alongside.
 struct OverviewView: View {
     @Environment(LibraryStore.self) private var store
     @State var pocko: Pocko
     @State private var editing: Int?
     @State private var showingPreview = false
     // One importer serves both jobs: SwiftUI only honours one fileImporter per screen.
-    private enum ImportPurpose { case fillSheets, spine, overlay, back }
+    private enum ImportPurpose { case fillSheets, spine, overlay, back, cover, artBackground }
     @State private var importPurpose = ImportPurpose.fillSheets
     @State private var importing = false
+
+    private var isBooklet: Bool { pocko.format == .booklet }
 
     var body: some View {
         EditorLayout {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 180), spacing: 24)], spacing: 22) {
-                    Button { showingPreview = true } label: { leaf(-1, caption: "Title page", number: nil) }
-                        .buttonStyle(.plain)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: isBooklet ? 170 : 130, maximum: isBooklet ? 230 : 180), spacing: 24)], spacing: 22) {
+                    Button { showingPreview = true } label: {
+                        isBooklet ? tile(-1, caption: "Cover", number: "24 · 1") : tile(-1, caption: "Title page", number: nil)
+                    }
+                    .buttonStyle(.plain)
                     ForEach(pocko.sheets.indices, id: \.self) { i in
-                        Button { editing = i } label: { leaf(i, caption: pocko.sheets[i].name, number: i + 1) }
+                        Button { editing = i } label: {
+                            isBooklet ? tile(i, caption: spreadCaption(i), number: "\(2 * i + 2) · \(2 * i + 3)")
+                                      : tile(i, caption: pocko.sheets[i].name, number: "\(i + 1)")
+                        }
                             .buttonStyle(.plain)
                             .contextMenu {
                                 Button("Move Earlier") { move(i, by: -1) }.disabled(i == 0)
@@ -30,7 +37,7 @@ struct OverviewView: View {
                 .padding(24)
             }
         } inspector: {
-            inspector
+            if isBooklet { bookletInspector } else { flipperInspector }
         }
         .navigationTitle(pocko.title)
         .toolbar {
@@ -40,42 +47,83 @@ struct OverviewView: View {
                 Button { showingPreview = true } label: { Label("Print Preview", systemImage: "printer") }
             }
         }
-        .navigationDestination(item: $editing) { SheetEditorView(pocko: $pocko, index: $0) }
+        .navigationDestination(item: $editing) { index in
+            if isBooklet { SpreadEditorView(pocko: $pocko, index: index) } else { SheetEditorView(pocko: $pocko, index: index) }
+        }
         .navigationDestination(isPresented: $showingPreview) { PrintPreviewView(pocko: pocko) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.image], allowsMultipleSelection: importPurpose == .fillSheets) { result in
             guard case .success(let urls) = result else { return }
             switch importPurpose {
             case .fillSheets:
                 fillEmptySheets(with: urls.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending })
-            case .spine, .overlay, .back:
+            default:
                 guard let url = urls.first, let name = store.importArt(from: url, into: pocko.id) else { return }
                 switch importPurpose {
                 case .spine: pocko.spine.imageFile = name
                 case .overlay: pocko.overlayFile = name
-                default: pocko.backFile = name
+                case .back: pocko.backFile = name
+                case .cover: pocko.coverFile = name
+                case .artBackground: pocko.artBackgroundFile = name
+                case .fillSheets: break
                 }
             }
         }
         .onChange(of: pocko) { store.save(pocko) }
     }
 
-    private func leaf(_ index: Int, caption: String, number: Int?) -> some View {
+    /// One leaf (Flipper) or one spread (Booklet). Index -1 is the title page or the opened cover.
+    private func tile(_ index: Int, caption: String, number: String?) -> some View {
         VStack(spacing: 6) {
-            UnitCanvas(size: FlipperRenderer.leaf) { store.renderer(for: pocko).drawLeaf(index, in: $0) }
-                .paperCard()
+            Group {
+                if isBooklet {
+                    UnitCanvas(size: BookletRenderer.spread) { store.bookletRenderer(for: pocko).drawSpread(index, in: $0) }
+                } else {
+                    UnitCanvas(size: FlipperRenderer.leaf) { store.renderer(for: pocko).drawLeaf(index, in: $0) }
+                }
+            }
+            .paperCard()
             HStack {
                 Text(caption).font(.subheadline.weight(.semibold)).lineLimit(1)
                 Spacer()
-                if let number { Text("\(number)").font(.caption).foregroundStyle(.secondary) }
+                if let number { Text(number).font(.caption).foregroundStyle(.secondary) }
             }
         }
     }
 
-    private var inspector: some View {
+    private func spreadCaption(_ index: Int) -> String {
+        let first = (pocko.sheets[index].text ?? "").split(separator: "\n").first.map(String.init) ?? ""
+        return first.isEmpty ? pocko.sheets[index].name : first
+    }
+
+    private var bookletInspector: some View {
+        Form {
+            Section("Cover") {
+                TextField("Title", text: $pocko.title).autocorrectionDisabled()
+                MultilineField(title: "Subtitle", text: $pocko.subtitle)
+                graphicRows("Cover Image", file: pocko.coverFile, purpose: .cover) { pocko.coverFile = nil }
+            }
+            Section("Back cover") {
+                MultilineField(title: "Credit", text: Binding(get: { pocko.backText ?? "" }, set: { pocko.backText = $0 }))
+            }
+            Section {
+                Picker("Theme", selection: $pocko.theme) {
+                    ForEach(FormatID.booklet.themes) { Text($0.label).tag($0) }
+                }
+                graphicRows("Art Page Background", file: pocko.artBackgroundFile, purpose: .artBackground) { pocko.artBackgroundFile = nil }
+            } header: {
+                Text("Art pages")
+            } footer: {
+                Text("The background sits behind the art on every art page and the back cover, in place of the theme's frame. Pages are 2.125 × 3.67 in; page numbers are added for you.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var flipperInspector: some View {
         Form {
             Section("Title page") {
-                TextField("Title", text: $pocko.title)
-                TextField("Subtitle", text: $pocko.subtitle, axis: .vertical).lineLimit(2...3)
+                TextField("Title", text: $pocko.title).autocorrectionDisabled()
+                MultilineField(title: "Subtitle", text: $pocko.subtitle)
             }
             Section("Spine") {
                 if let file = pocko.spine.imageFile {
@@ -112,7 +160,7 @@ struct OverviewView: View {
                         .onChange(of: pocko.namePrefix) { pocko.applyNamePrefix() }
                 }
                 Picker("Theme", selection: $pocko.theme) {
-                    ForEach(ThemeID.allCases) { Text($0.label).tag($0) }
+                    ForEach(FormatID.flipper.themes) { Text($0.label).tag($0) }
                 }
                 LabeledContent("Version stamp") {
                     TextField("v01-01-2027", text: $pocko.version).multilineTextAlignment(.trailing)

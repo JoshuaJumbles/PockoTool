@@ -46,8 +46,8 @@ final class LibraryStore {
     }
 
     @discardableResult
-    func create(title: String, subtitle: String, theme: ThemeID) -> Pocko {
-        let pocko = Pocko.new(title: title.isEmpty ? "Untitled Pocko" : title, subtitle: subtitle, theme: theme)
+    func create(format: FormatID, title: String, subtitle: String, theme: ThemeID) -> Pocko {
+        let pocko = Pocko.new(format: format, title: title.isEmpty ? "Untitled Pocko" : title, subtitle: subtitle, theme: theme)
         save(pocko)
         return pocko
     }
@@ -94,12 +94,17 @@ final class LibraryStore {
         FlipperRenderer(pocko: pocko) { [weak self] in self?.image($0, in: pocko.id) }
     }
 
+    func bookletRenderer(for pocko: Pocko) -> BookletRenderer {
+        BookletRenderer(pocko: pocko) { [weak self] in self?.image($0, in: pocko.id) }
+    }
+
     /// Writes the print PDF to a temporary file named after the Pocko, ready to share or print.
     func exportPDF(_ pocko: Pocko) -> URL? {
         let safe = pocko.title.replacingOccurrences(of: "/", with: "-")
         let url = fm.temporaryDirectory.appendingPathComponent("\(safe.isEmpty ? "Pocko" : safe).pdf")
         do {
-            try renderer(for: pocko).pdfData().write(to: url, options: .atomic)
+            let data = pocko.format == .booklet ? bookletRenderer(for: pocko).pdfData() : renderer(for: pocko).pdfData()
+            try data.write(to: url, options: .atomic)
             return url
         } catch {
             return nil

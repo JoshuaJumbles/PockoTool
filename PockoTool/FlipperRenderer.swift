@@ -12,10 +12,7 @@ struct FlipperRenderer {
     /// A leaf as it sits in the bound booklet: a strip of spine above the face.
     static let leaf = CGSize(width: 250, height: 390)
 
-    enum Side: String, CaseIterable, Identifiable {
-        case a = "Side A", b = "Side B"
-        var id: Self { self }
-    }
+    typealias Side = PrintSide
 
     let pocko: Pocko
     /// Looks up a sheet's art by file name.
@@ -306,20 +303,6 @@ struct FlipperRenderer {
 
     /// Two landscape Letter pages, Side A then Side B, without guides.
     func pdfData() -> Data {
-        let data = NSMutableData()
-        var box = CGRect(x: 0, y: 0, width: 792, height: 612)
-        guard let consumer = CGDataConsumer(data: data as CFMutableData),
-              let ctx = CGContext(consumer: consumer, mediaBox: &box, nil) else { return Data() }
-        for side in Side.allCases {
-            ctx.beginPDFPage(nil)
-            ctx.saveGState()
-            ctx.translateBy(x: 0, y: box.height)
-            ctx.scaleBy(x: 0.72, y: -0.72)
-            drawSheet(side, guides: false, in: ctx)
-            ctx.restoreGState()
-            ctx.endPDFPage()
-        }
-        ctx.closePDF()
-        return data as Data
+        Draw.pdf(size: Self.sheet, pages: Side.allCases.map { side in { drawSheet(side, guides: false, in: $0) } })
     }
 }
