@@ -25,6 +25,24 @@ extension View {
     }
 }
 
+/// A labelled multi-line text box. Return adds a line, which a TextField does not reliably do.
+struct MultilineField: View {
+    let title: String
+    @Binding var text: String
+    var lines = 2
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            TextEditor(text: $text)
+                .frame(minHeight: CGFloat(lines) * 24 + 12)
+                .scrollContentBackground(.hidden)
+                .padding(.horizontal, -5)
+                .accessibilityLabel(title)
+        }
+    }
+}
+
 extension Color {
     init(hex: String) { self.init(cgColor: Draw.color(hex: hex)) }
     static let canvasBackground = Color.gray.opacity(0.12)

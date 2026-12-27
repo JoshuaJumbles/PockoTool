@@ -4,24 +4,32 @@ import SwiftUI
 struct PrintPreviewView: View {
     @Environment(LibraryStore.self) private var store
     let pocko: Pocko
-    @State private var side = FlipperRenderer.Side.a
+    @State private var side = PrintSide.a
     @State private var guides = true
     @State private var pdf: URL?
 
     var body: some View {
         VStack(spacing: 14) {
             Picker("Side", selection: $side) {
-                ForEach(FlipperRenderer.Side.allCases) { Text($0.rawValue).tag($0) }
+                ForEach(PrintSide.allCases) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
             .frame(maxWidth: 260)
 
-            UnitCanvas(size: FlipperRenderer.sheet) { store.renderer(for: pocko).drawSheet(side, guides: guides, in: $0) }
-                .paperCard()
-                .frame(maxWidth: 900)
+            Group {
+                if pocko.format == .booklet {
+                    UnitCanvas(size: BookletRenderer.sheet) { store.bookletRenderer(for: pocko).drawSheet(side, guides: guides, in: $0) }
+                } else {
+                    UnitCanvas(size: FlipperRenderer.sheet) { store.renderer(for: pocko).drawSheet(side, guides: guides, in: $0) }
+                }
+            }
+            .paperCard()
+            .frame(maxWidth: 900)
 
             HStack(spacing: 18) {
-                Text("Letter, landscape · print double sided, flip on long edge")
+                Text(pocko.format == .booklet
+                     ? "Letter, portrait · print double sided, flip on long edge · cut into 6, fold, nest and staple"
+                     : "Letter, landscape · print double sided, flip on long edge")
                 if guides {
                     Label("Cut", systemImage: "scissors").foregroundStyle(.pink)
                     Label("Fold", systemImage: "arrow.up.and.down").foregroundStyle(.teal)
